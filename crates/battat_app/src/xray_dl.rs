@@ -100,6 +100,7 @@ async fn install(
             ));
         }
 
+        #[cfg(unix)]
         ensure_executable(&path)?;
 
         return Ok(path);
@@ -114,6 +115,7 @@ async fn ensure_managed(
     mut report: impl FnMut(XrayEvent),
 ) -> Result<PathBuf, AppError> {
     if managed_install_is_ready(dir, managed) {
+        #[cfg(unix)]
         ensure_executable(managed)?;
 
         return Ok(managed.to_path_buf());
@@ -154,6 +156,7 @@ async fn ensure_managed(
         ));
     }
 
+    #[cfg(unix)]
     ensure_executable(managed)?;
 
     if let Err(err) = fs::write(dir.join(VERSION_FILE), XRAY_VERSION) {
@@ -353,11 +356,6 @@ fn ensure_executable(path: &Path) -> Result<(), AppError> {
         fs::set_permissions(path, permissions)?;
     }
 
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn ensure_executable(_path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
