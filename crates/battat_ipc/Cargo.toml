@@ -1,0 +1,16 @@
+[package]
+name = "battat_ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rmp-serde.workspace = true
+serde.workspace = true
+interprocess.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tokio-util.workspace = true
+
+[lints]
+workspace = true

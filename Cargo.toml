@@ -1,0 +1,79 @@
+[workspace]
+resolver = "3"
+members = ["crates/battat_app", "crates/battat_daemon", "crates/battat_ipc", "crates/battat_platform", "crates/battat_xray"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+tokio = { version = "1.54", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "1.0"
+base64 = "0.23"
+tonic = "0.14"
+prost = "0.14"
+tonic-prost = "0.14"
+url = { version = "2.5", features = ["serde"] }
+winproxy = "0.7"
+thiserror = "2.0"
+serde_plain = "1.0"
+percent-encoding = "2.3"
+rmp-serde = "1.3"
+interprocess = { version = "2.4.9", features = ["tokio"] }
+tonic-prost-build = "0.14"
+tokio-util = "0.7.20"
+directories = "6"
+iced = { version = "0.14.0", features = ["tokio"] }
+log = "0.4"
+sha2 = "0.11"
+chacha20poly1305 = "0.10"
+keyring = "4.2"
+getrandom = "0.4"
+pretty_env_logger = "0.6"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+battat_xray = { path = "crates/battat_xray" }
+battat_ipc = { path = "crates/battat_ipc" }
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+
+absolute_paths = "warn"
+alloc_instead_of_core = "warn"
+allow_attributes_without_reason = "warn"
+as_underscore = "warn"
+assert_is_empty = "warn"
+assertions_on_result_states = "warn"
+branches_sharing_code = "warn"
+case_sensitive_file_extension_comparisons = "warn"
+cfg_not_test = "warn"
+checked_conversions = "warn"
+clear_with_drain = "warn"
+cloned_instead_of_copied = "warn"
+collapsible_else_if = "warn"
+collection_is_never_read = "warn"
+comparison_chain = "warn"
+create_dir = "warn"
+dbg_macro = "warn"
+debug_assert_with_mut_call = "warn"
+decimal_bitwise_operands = "warn"
+decimal_literal_representation = "warn"
+default_trait_access = "warn"
+default_union_representation = "warn"
+derive_partial_eq_without_eq = "warn"
+disallowed_script_idents = "warn"
+
+doc_markdown = "allow"
+map_unwrap_or = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+unreadable_literal = "allow"
+similar_names = "allow"

@@ -1,0 +1,27 @@
+[package]
+name = "battat_xray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tonic = { workspace = true, optional = true }
+prost = { workspace = true, optional = true }
+tonic-prost = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+serde_plain.workspace = true
+base64.workspace = true
+percent-encoding.workspace = true
+
+[features]
+default = []
+grpc = ["dep:tonic", "dep:prost", "dep:tonic-prost"]
+
+[build-dependencies]
+tonic-prost-build.workspace = true
+
+[lints]
+workspace = true
