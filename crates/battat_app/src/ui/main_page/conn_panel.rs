@@ -121,7 +121,7 @@ pub fn connection_panel(state: &BattatState) -> Element<'_, BattatMessage> {
             ),
         };
 
-    let power_button = button(
+    let mut power_button = button(
         row![
             column![
                 text(connected_string)
@@ -151,28 +151,27 @@ pub fn connection_panel(state: &BattatState) -> Element<'_, BattatMessage> {
     .width(255)
     .height(80);
 
-    let power_button = if state.is_synced && state.xray_ready() && state.selected_server.is_some() {
-        power_button.on_press(BattatMessage::ToggleConnection)
-    } else {
-        power_button
-    };
+    if state.is_synced && state.xray_ready() && state.selected_server.is_some() {
+        power_button = power_button.on_press(BattatMessage::ToggleConnection);
+    }
 
-    let delete_button = button(text("Delete server").align_x(Alignment::Center))
+    let mut delete_button = button(text("Delete server").align_x(Alignment::Center))
         .style(button::danger)
         .width(Length::Fixed(255.0))
         .height(Length::Fixed(40.0));
 
-    let delete_button = if state.selected_server.is_some() {
-        delete_button.on_press(BattatMessage::DeleteSelectedServer)
-    } else {
-        delete_button
-    };
+    if state.selected_server.is_some() && state.is_synced {
+        delete_button = delete_button.on_press(BattatMessage::DeleteSelectedServer);
+    }
 
-    let import_button = button(text("Import from clipboard").align_x(Alignment::Center))
+    let mut import_button = button(text("Import from clipboard").align_x(Alignment::Center))
         .style(button::secondary)
         .width(Length::Fixed(255.0))
-        .height(Length::Fixed(40.0))
-        .on_press(BattatMessage::ImportClipboard);
+        .height(Length::Fixed(40.0));
+
+    if state.is_synced {
+        import_button = import_button.on_press(BattatMessage::ImportClipboard);
+    }
 
     let mut layout = column![power_button].spacing(20);
 
