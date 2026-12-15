@@ -24,13 +24,14 @@ pub fn get_sys_proxy() -> Result<SysproxyInfo, SysproxyError> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn set_sys_proxy(proxy: &SysproxyInfo) -> Result<(), SysproxyError> {
+pub fn set_sys_proxy(proxy: SysproxyInfo) -> Result<(), SysproxyError> {
     windows::set_proxy(proxy)
 }
 
 #[cfg(target_os = "linux")]
-pub fn set_sys_proxy(proxy: &SysproxyInfo) -> Result<(), SysproxyError> {
-    LinuxSysproxyBackend::default().set_proxy(proxy)
+#[expect(clippy::needless_pass_by_value, reason = "windows side parity")]
+pub fn set_sys_proxy(proxy: SysproxyInfo) -> Result<(), SysproxyError> {
+    LinuxSysproxyBackend::default().set_proxy(&proxy)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]

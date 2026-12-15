@@ -1,5 +1,8 @@
 # TODO
 
+## docs
+- [ ] `CONTRIBUTING.md`
+
 ## `battat_xray`
 ### `::config::`
 - [ ] Implement `Int32Range` and use it instead of `String` where applicable

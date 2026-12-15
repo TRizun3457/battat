@@ -57,7 +57,7 @@ This project adopts [Rust's code of conduct](https://rust-lang.org/policies/code
 ## Contributing
 
 If you think you can make this project better, feel free to contribute!
-Instructions in [CONTRIBUTING.md](CONTRIBUTING.md) can help you setup development workflow and send Pull Request.
+`CONTRIBUTING.md` coming soon hopefully.
 
 ### AI Policy
 
