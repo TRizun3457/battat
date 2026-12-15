@@ -2,8 +2,10 @@
 #[serde(rename_all = "kebab-case")]
 pub enum InboundProtocol {
     Tunnel,
+    DokodemoDoor,
     Http,
     Shadowsocks,
+    Mixed,
     Socks,
     Vless,
     Vmess,

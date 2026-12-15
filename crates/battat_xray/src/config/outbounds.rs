@@ -1,19 +1,21 @@
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum OutboundProtocol {
+    Block,
     Blackhole,
-    Dns,
+    Loopback,
+    Direct,
     Freedom,
     Http,
-    Loopback,
     Shadowsocks,
     Socks,
-    Trojan,
     Vless,
     Vmess,
+    Trojan,
     Hysteria,
-    Wireguard,
     Masque,
+    Dns,
+    Wireguard,
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
