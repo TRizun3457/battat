@@ -10,7 +10,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    core::{IpcCommand, IpcResponse},
+    core::{IpcCommand, IpcResponse, MAX_IPC_FRAME_SIZE},
     error::IpcError,
 };
 
@@ -44,8 +44,6 @@ impl IpcServer {
         C: (Fn(IpcCommand) -> F) + Sync + Send + 'static,
         F: Future<Output = IpcResponse> + Send + 'static,
     {
-        const MAX_FRAME_SIZE: usize = 16 * 1024 * 1024;
-
         loop {
             let len = tokio::select! {
                 () = conn_shutdown.cancelled() => {
@@ -60,7 +58,7 @@ impl IpcServer {
                 }
             };
 
-            if len > MAX_FRAME_SIZE {
+            if len > MAX_IPC_FRAME_SIZE {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     format!("IPC frame too large: {len} bytes"),
@@ -82,6 +80,13 @@ impl IpcServer {
 
             let resp_bytes = rmp_serde::to_vec_named(&response)
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+            if resp_bytes.len() > MAX_IPC_FRAME_SIZE {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("IPC response too large: {} bytes", resp_bytes.len()),
+                ));
+            }
 
             let resp_len = u32::try_from(resp_bytes.len())
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;

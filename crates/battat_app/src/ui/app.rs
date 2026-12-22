@@ -63,19 +63,29 @@ fn subscription(state: &BattatState) -> Subscription<BattatMessage> {
 }
 
 pub fn boot() -> (BattatState, Task<BattatMessage>) {
-    let persistance = import_data().unwrap_or_default();
+    let (persistance, load_error) = match import_data() {
+        Ok(data) => (data, None),
+        Err(err) => {
+            log::error!("unable to load saved data: {err}");
+            (
+                PersistentDataInternal::default(),
+                Some(format!("Failed to load saved data: {err}")),
+            )
+        }
+    };
     let configured_xray = configured_xray_path(&persistance);
     let selected_server = persistance.selected_server_index();
 
     let state = BattatState {
         persistance,
         selected_server,
+        last_error: load_error,
         ..Default::default()
     };
 
     let tasks = [
         Task::perform(wait_for_daemon(), |resp| {
-            BattatMessage::DaemonReady(resp.expect("daemon error (todo: safe error)"))
+            BattatMessage::DaemonReady(resp.map_err(|err| err.to_string()))
         }),
         install_task(configured_xray),
     ];
@@ -354,7 +364,7 @@ pub fn update(state: &mut BattatState, message: BattatMessage) -> Task<BattatMes
 
             return Task::perform(
                 toggle_connection(state.connected_at, xray_path, xray_config, asset_dir),
-                |resp| BattatMessage::DaemonReady(resp.expect("daemon error (todo: safe error)")),
+                |resp| BattatMessage::DaemonReady(resp.map_err(|err| err.to_string())),
             );
         }
         BattatMessage::SwitchServer(index) => {
@@ -392,18 +402,25 @@ pub fn update(state: &mut BattatState, message: BattatMessage) -> Task<BattatMes
                 state.is_synced = false;
 
                 return Task::perform(start_server(xray_path, xray_config, asset_dir), |resp| {
-                    BattatMessage::DaemonReady(resp.expect("daemon error (todo: safe error)"))
+                    BattatMessage::DaemonReady(resp.map_err(|err| err.to_string()))
                 });
             }
         }
-        BattatMessage::DaemonReady(resp) => {
+        BattatMessage::DaemonReady(result) => {
             state.is_synced = true;
 
-            log::info!("{resp:?}");
+            let resp = match result {
+                Ok(resp) => resp,
+                Err(err) => {
+                    log::error!("daemon request failed: {err}");
+                    state.last_error = Some(err);
+                    return Task::none();
+                }
+            };
 
             match resp {
                 IpcResponse::Error(err) => {
-                    log::error!("{err}");
+                    log::error!("daemon returned an error: {err}");
                     state.last_error = Some(err);
                 }
                 IpcResponse::Stopped => {
@@ -412,15 +429,15 @@ pub fn update(state: &mut BattatState, message: BattatMessage) -> Task<BattatMes
                 }
                 IpcResponse::Running {
                     started_at,
+                    pid,
                     config_hash_b64,
-                    ..
                 } => {
                     if let Some(index) = state.persistance.server_index_by_hash(&config_hash_b64) {
                         state.selected_server = Some(index);
                         save_selection(state);
                     }
 
-                    log::info!("found server: {:?}", state.selected_server);
+                    log::info!("daemon running: pid={pid}");
                     state.connected_at = Some(started_at);
                     state.last_error = None;
                 }

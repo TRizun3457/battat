@@ -1,7 +1,8 @@
 use std::{
     fs::{self, OpenOptions},
-    io::{ErrorKind, Write as _},
+    io::{self, ErrorKind, Write as _},
     path::{Path, PathBuf},
+    process::{Command as StdCommand, Stdio},
     sync::OnceLock,
 };
 
@@ -42,12 +43,69 @@ fn decode_key(value: &str) -> Option<[u8; KEY_LEN]> {
     bytes.try_into().ok()
 }
 
+#[cfg(unix)]
+fn restrict_file_permissions(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+}
+
+#[cfg(windows)]
+fn restrict_file_permissions(path: &Path) -> io::Result<()> {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    use std::os::windows::process::CommandExt as _;
+
+    let sid_output = StdCommand::new("whoami")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+
+    if !sid_output.status.success() {
+        return Err(io::Error::other(
+            "unable to resolve current Windows user SID",
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&sid_output.stdout);
+    let line = stdout.lines().next().unwrap_or_default().trim();
+    let sid = line
+        .rsplit(',')
+        .next()
+        .map(|value| value.trim().trim_matches('"'))
+        .filter(|value| value.starts_with("S-"))
+        .ok_or_else(|| io::Error::other("unable to parse current Windows user SID"))?;
+
+    let status = StdCommand::new("icacls")
+        .arg(path)
+        .arg("/inheritance:r")
+        .arg("/grant:r")
+        .arg(format!("*{sid}:(F)"))
+        .arg("*S-1-5-18:(F)")
+        .arg("*S-1-5-32-544:(F)")
+        .arg("/Q")
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "icacls failed with status {status}"
+        )))
+    }
+}
+
 fn read_key_file(path: &Path) -> Result<Option<[u8; KEY_LEN]>, AppError> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(AppError::IoError(err)),
     };
+
+    restrict_file_permissions(path)?;
 
     bytes.try_into().map(Some).map_err(|bytes: Vec<u8>| {
         AppError::CryptoError(format!(
@@ -58,7 +116,7 @@ fn read_key_file(path: &Path) -> Result<Option<[u8; KEY_LEN]>, AppError> {
     })
 }
 
-fn write_key_file(path: &Path, key: &[u8; KEY_LEN]) -> Result<(), AppError> {
+fn ensure_key_file(path: &Path, key: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], AppError> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
 
@@ -71,16 +129,22 @@ fn write_key_file(path: &Path, key: &[u8; KEY_LEN]) -> Result<(), AppError> {
 
     match options.open(path) {
         Ok(mut file) => {
+            if let Err(err) = restrict_file_permissions(path) {
+                drop(file);
+                let _ = fs::remove_file(path);
+                return Err(AppError::IoError(err));
+            }
+
             file.write_all(key)?;
             file.flush()?;
 
-            Ok(())
+            Ok(*key)
         }
         Err(err) if err.kind() == ErrorKind::AlreadyExists => {
             // Another instance created the key first; validate and use that one.
-            read_key_file(path)?;
-
-            Ok(())
+            read_key_file(path)?.ok_or_else(|| {
+                AppError::CryptoError("key file disappeared while it was being read".to_string())
+            })
         }
         Err(err) => Err(AppError::IoError(err)),
     }
@@ -118,17 +182,38 @@ fn load_key(create: bool) -> Result<[u8; KEY_LEN], AppError> {
     let key = if let Some(key) = read_key_file(&path)? {
         key
     } else if let Some(key) = read_keyring() {
-        key
+        // Persist the keyring key as a fallback so a later keyring outage does
+        // not make existing encrypted data inaccessible.
+        match ensure_key_file(&path, &key) {
+            Ok(file_key) => {
+                if file_key != key && !store_keyring(&file_key) {
+                    log::warn!("unable to synchronize OS keyring with existing key file");
+                }
+                file_key
+            }
+            Err(err) => {
+                log::warn!("unable to persist fallback server key file: {err}");
+                key
+            }
+        }
     } else if create {
-        let key = random_bytes::<KEY_LEN>()?;
+        let generated_key = random_bytes::<KEY_LEN>()?;
 
-        if store_keyring(&key) {
-            key
-        } else {
-            write_key_file(&path, &key)?;
-
-            // If the write raced with another process, use the winner's key.
-            read_key_file(&path)?.unwrap_or(key)
+        match ensure_key_file(&path, &generated_key) {
+            Ok(key) => {
+                if !store_keyring(&key) {
+                    log::warn!("unable to store server key in OS keyring");
+                }
+                key
+            }
+            Err(err) => {
+                if store_keyring(&generated_key) {
+                    log::warn!("unable to persist fallback server key file: {err}");
+                    generated_key
+                } else {
+                    return Err(err);
+                }
+            }
         }
     } else {
         return Err(AppError::CryptoError(
@@ -211,6 +296,11 @@ pub fn decrypt(data: &[u8]) -> Result<Vec<u8>, AppError> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env, process,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
     use super::*;
 
     const TEST_KEY: [u8; KEY_LEN] = [7_u8; KEY_LEN];
@@ -241,5 +331,44 @@ mod tests {
         let encrypted = encrypt_with_key(&TEST_KEY, b"server list").expect("encryption");
 
         decrypt_with_key(&[8_u8; KEY_LEN], &encrypted).unwrap_err();
+    }
+
+    fn unique_key_path() -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        env::temp_dir().join(format!("battat-crypto-test-{}-{nanos}.key", process::id()))
+    }
+
+    #[test]
+    fn key_file_is_private_and_existing_key_wins() {
+        let path = unique_key_path();
+        let key = [9_u8; KEY_LEN];
+
+        let created = ensure_key_file(&path, &key).expect("key file should be created");
+        assert_eq!(created, key);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+
+            let mode = fs::metadata(&path)
+                .expect("key metadata should be readable")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        let loaded = read_key_file(&path)
+            .expect("key read should succeed")
+            .expect("key should exist");
+        assert_eq!(loaded, key);
+
+        let winner =
+            ensure_key_file(&path, &[1_u8; KEY_LEN]).expect("existing key should be reused");
+        assert_eq!(winner, key);
+
+        fs::remove_file(&path).expect("remove test key file");
     }
 }

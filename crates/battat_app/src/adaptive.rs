@@ -47,10 +47,7 @@ fn is_proxy_outbound(value: &Value) -> bool {
     };
 
     let tag = obj.get("tag").and_then(Value::as_str);
-    if matches!(
-        tag,
-        Some("direct" | "block" | FAST_TAG | STEALTH_TAG)
-    ) {
+    if matches!(tag, Some("direct" | "block" | FAST_TAG | STEALTH_TAG)) {
         return false;
     }
 
@@ -64,7 +61,10 @@ fn is_proxy_outbound(value: &Value) -> bool {
 }
 
 fn strip_fragment(outbound: &mut Value) {
-    let Some(stream) = outbound.get_mut("streamSettings").and_then(Value::as_object_mut) else {
+    let Some(stream) = outbound
+        .get_mut("streamSettings")
+        .and_then(Value::as_object_mut)
+    else {
         return;
     };
 
@@ -208,9 +208,9 @@ fn inject_routing(root: &mut Map<String, Value>) -> Result<(), AdaptivePatchErro
             "routing.rules must be an array",
         ))?;
 
-    let already_has_fallback = rules.last().is_some_and(|rule| {
-        rule.get("balancerTag").and_then(Value::as_str) == Some(BALANCER_TAG)
-    });
+    let already_has_fallback = rules
+        .last()
+        .is_some_and(|rule| rule.get("balancerTag").and_then(Value::as_str) == Some(BALANCER_TAG));
 
     if !already_has_fallback {
         rules.push(json!({ "balancerTag": BALANCER_TAG }));

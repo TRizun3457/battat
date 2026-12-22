@@ -12,7 +12,7 @@ pub enum BattatMessage {
     SwitchServer(usize),
     DeleteSelectedServer,
     DeleteSelectedServerStopped(Result<IpcResponse, String>),
-    DaemonReady(IpcResponse),
+    DaemonReady(Result<IpcResponse, String>),
     XrayEvent(XrayEvent),
     RetryXrayDownload,
     ImportClipboard,

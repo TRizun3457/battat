@@ -1,8 +1,10 @@
 use std::{
     env,
-    fs::{self, File},
-    io::{ErrorKind, Read, Write},
+    fs::{self, File, OpenOptions},
+    io::{self, ErrorKind, Read, Write},
     path::{Path, PathBuf},
+    process,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use directories::ProjectDirs;
@@ -50,27 +52,105 @@ fn get_servers_file_path() -> Result<PathBuf, AppError> {
     Ok(data_dir()?.join(SERVERS_FILE_NAME))
 }
 
+fn unique_suffix(attempt: u32) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    format!("{}-{nanos}-{attempt}", process::id())
+}
+
 fn write_atomic(path: &Path, contents: &[u8]) -> Result<(), AppError> {
     let file_name = path.file_name().map_or_else(
-        || "battat.tmp".to_string(),
-        |name| format!("{}.tmp", name.to_string_lossy()),
+        || "battat".to_string(),
+        |name| name.to_string_lossy().into_owned(),
     );
-    let temp_path = path.with_file_name(file_name);
 
-    {
-        let mut file = File::create(&temp_path)?;
-        file.write_all(contents)?;
-        file.flush()?;
+    for attempt in 0..32 {
+        let temp_path = path.with_file_name(format!(".{file_name}.tmp-{}", unique_suffix(attempt)));
+
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+
+            options.mode(0o600);
+        }
+
+        let mut file = match options.open(&temp_path) {
+            Ok(file) => file,
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(AppError::IoError(err)),
+        };
+
+        let write_result = (|| -> io::Result<()> {
+            file.write_all(contents)?;
+            file.flush()?;
+            file.sync_all()
+        })();
+        drop(file);
+
+        if let Err(err) = write_result {
+            let _ = fs::remove_file(&temp_path);
+            return Err(AppError::IoError(err));
+        }
+
+        if let Err(err) = fs::rename(&temp_path, path) {
+            let _ = fs::remove_file(&temp_path);
+            return Err(AppError::IoError(err));
+        }
+
+        return Ok(());
     }
 
-    #[cfg(windows)]
-    if path.exists() {
-        fs::remove_file(path)?;
+    Err(AppError::IoError(io::Error::new(
+        ErrorKind::AlreadyExists,
+        "unable to allocate a unique temporary settings file name",
+    )))
+}
+
+fn backup_corrupt_file(path: &Path) -> io::Result<Option<PathBuf>> {
+    let contents = fs::read(path)?;
+    let Some(file_name) = path.file_name() else {
+        return Ok(None);
+    };
+    let file_name = file_name.to_string_lossy();
+
+    for attempt in 0..32 {
+        let backup_path = path.with_file_name(format!(
+            "{file_name}.corrupt-{}.bak",
+            unique_suffix(attempt)
+        ));
+
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+
+            options.mode(0o600);
+        }
+
+        match options.open(&backup_path) {
+            Ok(mut backup) => {
+                let result = backup.write_all(&contents).and_then(|()| backup.flush());
+                drop(backup);
+
+                if let Err(err) = result {
+                    let _ = fs::remove_file(&backup_path);
+                    return Err(err);
+                }
+
+                return Ok(Some(backup_path));
+            }
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(err),
+        }
     }
 
-    fs::rename(temp_path, path)?;
-
-    Ok(())
+    Ok(None)
 }
 
 /// Resolves a path from the config file.
@@ -153,13 +233,28 @@ fn read_settings_file() -> Result<(BattatSettings, Vec<ServerToml>), AppError> {
     let settings = match toml::from_slice::<SettingsToml>(&buf) {
         Ok(data) => data.settings,
         Err(err) => {
-            // TODO: do backups of old data, just in case
-            log::error!("settings import error (settings overwritten): {err}");
+            let backup = match backup_corrupt_file(&config_file_path) {
+                Ok(Some(path)) => Some(path),
+                Ok(None) => None,
+                Err(backup_err) => {
+                    log::warn!("unable to create backup of corrupted settings: {backup_err}");
+                    None
+                }
+            };
 
-            let settings = BattatSettings::default();
-            export_settings(&settings)?;
+            let backup_note = backup.map_or_else(String::new, |path| {
+                format!(", backup saved to {}", path.display())
+            });
 
-            return Ok((settings, Vec::new()));
+            log::error!(
+                "unable to parse settings file {}; original preserved{backup_note}: {err}",
+                config_file_path.display()
+            );
+
+            return Err(AppError::CorruptConfigError(format!(
+                "failed to parse {}: {err}; original file was preserved{backup_note}",
+                config_file_path.display()
+            )));
         }
     };
 
@@ -216,4 +311,78 @@ pub fn import_data() -> Result<PersistentDataInternal, AppError> {
     export_settings(&data.settings)?;
 
     Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unique_test_dir() -> PathBuf {
+        let dir = env::temp_dir().join(format!("battat-file-test-{}", unique_suffix(0)));
+        fs::create_dir_all(&dir).expect("create test temp dir");
+        dir
+    }
+
+    #[test]
+    fn write_atomic_replaces_file_without_leaving_temp_files() {
+        let dir = unique_test_dir();
+        let path = dir.join("config.toml");
+
+        write_atomic(&path, b"first").expect("initial write");
+        write_atomic(&path, b"second").expect("replacement write");
+
+        assert_eq!(fs::read(&path).expect("read config"), b"second");
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .expect("read test dir")
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0], "config.toml");
+
+        fs::remove_dir_all(&dir).expect("remove test dir");
+    }
+
+    #[test]
+    fn write_atomic_rename_failure_preserves_existing_target() {
+        let dir = unique_test_dir();
+        let target = dir.join("config.toml");
+        fs::create_dir_all(&target).expect("create target directory");
+        let marker = target.join("keep");
+        fs::write(&marker, b"important").expect("write marker");
+
+        let result = write_atomic(&target, b"replacement");
+
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read(&marker).expect("marker should remain"),
+            b"important"
+        );
+        let temp_files: Vec<_> = fs::read_dir(&dir)
+            .expect("read test dir")
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp-"))
+            .collect();
+        assert!(temp_files.is_empty());
+
+        fs::remove_dir_all(&dir).expect("remove test dir");
+    }
+
+    #[test]
+    fn corrupt_backup_preserves_original_file() {
+        let dir = unique_test_dir();
+        let path = dir.join("config.toml");
+        let contents = b"this is not valid = [toml";
+        fs::write(&path, contents).expect("write corrupt file");
+
+        let backup = backup_corrupt_file(&path)
+            .expect("backup should succeed")
+            .expect("backup path should be created");
+
+        assert_eq!(fs::read(&path).expect("original preserved"), contents);
+        assert_eq!(fs::read(&backup).expect("backup contents"), contents);
+        assert_ne!(backup, path);
+
+        fs::remove_dir_all(&dir).expect("remove test dir");
+    }
 }

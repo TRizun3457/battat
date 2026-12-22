@@ -1,3 +1,5 @@
+use std::process;
+
 use crate::ui::app::app;
 
 pub mod adaptive;
@@ -18,6 +20,16 @@ fn main() {
         .parse_default_env()
         .init();
 
-    let app = app().expect("app should be built successfully");
-    app.run().expect("app should run successfully");
+    let app = match app() {
+        Ok(app) => app,
+        Err(err) => {
+            log::error!("unable to start application: {err}");
+            process::exit(1);
+        }
+    };
+
+    if let Err(err) = app.run() {
+        log::error!("application error: {err}");
+        process::exit(1);
+    }
 }

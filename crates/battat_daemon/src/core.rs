@@ -1,4 +1,5 @@
 use std::{
+    fs::File,
     path::PathBuf,
     sync::{Arc, LazyLock},
 };
@@ -25,4 +26,5 @@ pub struct DaemonRunningData {
     // Xray serialized JSON SHA256 Base64 (urlsafe no pad)
     pub config_hash_b64: String,
     pub config_path: PathBuf,
+    pub lock_file: File,
 }

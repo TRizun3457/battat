@@ -89,4 +89,7 @@ pub enum AppError {
 
     #[error("adaptive profile error: {0}")]
     AdaptiveProfileError(#[from] AdaptivePatchError),
+
+    #[error("config file is corrupted: {0}")]
+    CorruptConfigError(String),
 }

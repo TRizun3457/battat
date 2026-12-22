@@ -1,4 +1,5 @@
 pub const IPC_NAME: &str = "battat_daemon";
+pub const MAX_IPC_FRAME_SIZE: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum IpcCommand {
