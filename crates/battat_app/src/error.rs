@@ -8,6 +8,8 @@ use std::io;
 use battat_ipc::error::IpcError;
 use battat_xray::url::error::XrayUrlError;
 
+use crate::adaptive::AdaptivePatchError;
+
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     #[error("unable to access project dirs")]
@@ -84,4 +86,7 @@ pub enum AppError {
 
     #[error("random generation error: {0}")]
     RandomError(String),
+
+    #[error("adaptive profile error: {0}")]
+    AdaptiveProfileError(#[from] AdaptivePatchError),
 }

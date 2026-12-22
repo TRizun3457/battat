@@ -1,5 +1,6 @@
 use crate::ui::app::app;
 
+pub mod adaptive;
 pub mod comms;
 pub mod error;
 pub mod geodata;

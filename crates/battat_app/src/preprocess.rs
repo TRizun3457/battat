@@ -4,6 +4,7 @@ use battat_xray::config::{
 };
 
 use crate::{
+    adaptive::{AdaptiveConfig, apply_adaptive_profile},
     error::AppError,
     storage::settings::{BattatSettings, RoutingOrder, RoutingSettings},
 };
@@ -175,10 +176,14 @@ fn process_outbounds(config: &mut XrayConfig, settings: &BattatSettings) -> Resu
         .clone()
         .ok_or(AppError::InvalidConfigError("config has no outbounds"))?;
 
-    let proxy = outbounds
+    let mut proxy = outbounds
         .first()
         .ok_or(AppError::InvalidConfigError("config has no outbounds"))?
         .clone();
+
+    if proxy.tag.as_deref().is_none_or(str::is_empty) {
+        proxy.tag = Some("proxy".to_string());
+    }
 
     let direct = OutboundObject {
         protocol: Some(OutboundProtocol::Freedom),
@@ -225,6 +230,10 @@ pub fn preprocess_xray_config(
     inject_inbounds(config, settings);
     inject_routing(config, settings);
     process_outbounds(config, settings)?;
+
+    let value = serde_json::to_value(&*config)?;
+    let adapted = apply_adaptive_profile(value, &AdaptiveConfig::default())?;
+    *config = serde_json::from_value(adapted)?;
 
     Ok(())
 }
