@@ -27,6 +27,12 @@ percent-encoding.workspace = true
 battat_xray.workspace = true
 battat_ipc.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [features]
 default = []
 proxy_mode = []

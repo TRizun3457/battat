@@ -188,6 +188,16 @@ pub fn connection_panel(state: &BattatState) -> Element<'_, BattatMessage> {
         layout = layout.push(text(error).size(11).width(Length::Fill));
     }
 
+    if !state.is_synced && state.last_error.is_some() {
+        layout = layout.push(
+            button(text("Retry daemon sync").align_x(Alignment::Center))
+                .style(button::secondary)
+                .width(Length::Fixed(255.0))
+                .height(Length::Fixed(40.0))
+                .on_press(BattatMessage::ReconcileDaemon),
+        );
+    }
+
     layout = layout
         .push(space::vertical())
         .push(delete_button)

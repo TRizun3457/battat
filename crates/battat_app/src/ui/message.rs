@@ -11,8 +11,19 @@ pub enum BattatMessage {
     ToggleConnection,
     SwitchServer(usize),
     DeleteSelectedServer,
-    DeleteSelectedServerStopped(Result<IpcResponse, String>),
-    DaemonReady(Result<IpcResponse, String>),
+    DeleteSelectedServerStopped {
+        generation: u64,
+        result: Result<IpcResponse, String>,
+    },
+    DaemonReady {
+        generation: u64,
+        result: Result<IpcResponse, String>,
+    },
+    DaemonStatus {
+        generation: u64,
+        result: Result<IpcResponse, String>,
+    },
+    ReconcileDaemon,
     XrayEvent(XrayEvent),
     RetryXrayDownload,
     ImportClipboard,

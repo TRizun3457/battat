@@ -38,6 +38,7 @@ pub struct BattatState {
     pub pending_delete: Option<usize>,
     pub connected_at: Option<u64>,
     pub is_synced: bool,
+    pub sync_generation: u64,
     pub xray_status: XrayStatus,
     pub xray_path: Option<PathBuf>,
     pub last_error: Option<String>,

@@ -59,6 +59,12 @@ pub async fn wait_for_daemon() -> Result<IpcResponse, AppError> {
     .await
 }
 
+pub async fn ping_daemon() -> Result<IpcResponse, AppError> {
+    let ipc_client = IpcClient::default();
+
+    Ok(ipc_client.send(IpcCommand::Ping).await?)
+}
+
 pub async fn toggle_connection(
     connected_at: Option<u64>,
     xray_path: String,

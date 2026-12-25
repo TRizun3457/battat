@@ -8,9 +8,16 @@ license.workspace = true
 rmp-serde.workspace = true
 serde.workspace = true
 interprocess.workspace = true
+directories.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
 tokio-util.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
 
 [lints]
 workspace = true

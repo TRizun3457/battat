@@ -424,6 +424,7 @@ dependencies = [
  "getrandom 0.4.3",
  "iced",
  "keyring",
+ "libc",
  "log",
  "percent-encoding",
  "pretty_env_logger",
@@ -436,6 +437,7 @@ dependencies = [
  "tokio",
  "toml",
  "url",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -445,24 +447,30 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "battat_ipc",
+ "directories",
+ "libc",
  "log",
  "pretty_env_logger",
  "serde_json",
  "sha2",
  "thiserror 2.0.21",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "battat_ipc"
 version = "0.1.0"
 dependencies = [
+ "directories",
  "interprocess",
+ "libc",
  "rmp-serde",
  "serde",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

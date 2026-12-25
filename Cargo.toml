@@ -26,6 +26,14 @@ interprocess = { version = "2.4.9", features = ["tokio"] }
 tonic-prost-build = "0.14"
 tokio-util = "0.7.20"
 directories = "6"
+libc = "0.2"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+] }
 iced = { version = "0.14.0", features = ["tokio"] }
 log = "0.4"
 sha2 = "0.11"
